@@ -1,0 +1,58 @@
+# Mobile fork: builds an installable debug APK from the `mobile` branch and publishes it
+# as a GitHub release, with the Alpha Frontier mod bundled.
+
+name: Mobile APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [mobile]
+
+permissions:
+  contents: write
+
+jobs:
+  mobile-apk:
+    name: Build and publish mobile APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5.7.0
+        with:
+          distribution: 'temurin'
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6.4.1
+
+      - name: Bundle Alpha Frontier mod
+        run: |
+          git clone --depth 1 https://github.com/${{ github.repository_owner }}/Alpha-Frontier android/assets/bundledMods/Alpha-Frontier
+          cd android/assets/bundledMods/Alpha-Frontier
+          # Raw source images are only needed for desktop atlas packing
+          rm -rf .git .github Images Images.*
+          du -sh .
+
+      - name: Build Android debug APK
+        run: ./gradlew :android:assembleDebug
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(find android/build/outputs/apk/debug -name "*.apk" | head -1)
+          cp "$APK" unciv-mobile.apk
+          TAG="mobile-${{ github.run_number }}"
+          gh release create "$TAG" unciv-mobile.apk \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "Unciv Mobile build ${{ github.run_number }}" \
+            --notes "Debug build of the mobile branch with Alpha Frontier bundled. Installs next to the official Unciv; install over earlier Unciv Mobile builds to keep saves."

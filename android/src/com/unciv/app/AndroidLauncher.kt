@@ -61,6 +61,9 @@ open class AndroidLauncher : AndroidApplication() {
             copyMods()
         }
 
+        // Mobile fork: mods shipped inside the APK must be in place before rulesets load
+        installBundledMods()
+
         game = AndroidGame(this)
         initialize(game, config)
 
@@ -114,6 +117,35 @@ open class AndroidLauncher : AndroidApplication() {
             if (!externalModsDir.exists()) externalModsDir.mkdirs() // this can fail sometimes, which is why we check if it exists again in the next line
             if (externalModsDir.exists()) externalModsDir.copyRecursively(internalModsDir, true)
         } catch (ex: Exception) {}
+    }
+
+    /**
+     * Mobile fork: installs mods shipped inside the APK (assets/bundledMods/<Mod-Name>) into the
+     * private mods folder. Runs once per mod - an already installed mod is left alone.
+     */
+    private fun installBundledMods() {
+        try {
+            val bundled = assets.list("bundledMods") ?: return
+            for (name in bundled) {
+                val target = File("${filesDir.path}/mods/${name.replace('-', ' ')}")
+                if (target.exists()) continue
+                copyAssetDir("bundledMods/$name", target)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun copyAssetDir(assetPath: String, target: File) {
+        val children = assets.list(assetPath) ?: return
+        if (children.isEmpty()) {
+            // A file (or an empty folder, which open() rejects - skip those)
+            try {
+                target.parentFile?.mkdirs()
+                assets.open(assetPath).use { input -> target.outputStream().use { input.copyTo(it) } }
+            } catch (_: Exception) {}
+            return
+        }
+        target.mkdirs()
+        for (child in children) copyAssetDir("$assetPath/$child", File(target, child))
     }
 
     // Blind attempt to prevent issues like #9604, #9847, #10302, #13113, #15029, #15219

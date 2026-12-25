@@ -28,7 +28,8 @@ android {
     }
     defaultConfig {
         namespace = BuildConfig.identifier
-        applicationId = BuildConfig.identifier
+        // Mobile fork: own application id so it installs next to the official Unciv
+        applicationId = BuildConfig.identifier + ".mobile"
         minSdk = 21
         targetSdk = 36
         versionCode = BuildConfig.appCodeNumber
